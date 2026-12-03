@@ -14,6 +14,15 @@ src=$(cd "${1:-$root/../Trackhop}" && pwd)
 [ -f "$src/android/bridge/build.gradle" ] && [ -f "$src/android/ytm/build.gradle" ] ||
   { echo "$src is not a Trackhop checkout (android/bridge, android/ytm missing)" >&2; exit 1; }
 
+# The copy is made of the files as they are on disk: a change not committed in Trackhop would ship in
+# the Bridge without being in any Trackhop commit, while UPSTREAM names a clean one. Refuse it.
+if ! git -C "$src" diff --quiet HEAD -- android/bridge android/ytm; then
+  echo "$src has uncommitted changes in android/bridge or android/ytm: commit or stash them, then sync again" >&2
+  exit 1
+fi
+# Where the copy comes from: the tag (vX.Y.Z) when the checkout is on one, else its branch.
+from=$(git -C "$src" describe --tags --exact-match HEAD 2>/dev/null || git -C "$src" rev-parse --abbrev-ref HEAD)
+
 for m in bridge ytm; do
   rm -rf "$root/android/$m"
   mkdir -p "$root/android/$m"
@@ -31,6 +40,7 @@ scripts/sync-from-trackhop.sh. Do not edit them here: change Trackhop, then sync
 
 Source: https://github.com/xlollx/Trackhop
 Last change: $rev ($(git -C "$src" log -1 --format=%cs "$rev"))
+Synced from: $from
 Change: "Songport Bridge" reads "Trackhop Bridge" in the copied messages.
 NOTE
-echo "Synced android/bridge and android/ytm from $src at $rev"
+echo "Synced android/bridge and android/ytm from $src ($from) at $rev"

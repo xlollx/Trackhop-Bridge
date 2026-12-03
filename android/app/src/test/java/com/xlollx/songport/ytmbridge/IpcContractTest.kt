@@ -43,19 +43,33 @@ class IpcContractTest {
         "gaana.create", "gaana.add", "gaana.remove", "gaana.rename", "gaana.delete",
     )
 
-    /** The sign-in actions Trackhop starts (its providers' LOGIN_ACTION), each exported by this app's manifest. */
-    private val loginActions = listOf("LOGIN", "AMAZON_LOGIN", "SPOTIFY_LOGIN", "APPLE_LOGIN", "DEEZER_LOGIN", "SOUNDCLOUD_LOGIN",
-        "ANGHAMI_LOGIN", "QOBUZ_LOGIN", "GAANA_LOGIN")
-        .map { "com.xlollx.songport.ytmbridge.$it" }
+    /**
+     * The sign-in actions Trackhop starts (its providers' LOGIN_ACTION), each exported by this app's
+     * manifest: read from the synced activities themselves, so a connector added in Trackhop breaks
+     * this test after the sync, not Trackhop's Google Play build (Audiomack and Tunefind, 12/2026).
+     */
+    private val webActions: List<String> = WebLoginActivity::class.java.declaredFields
+        .filter { java.lang.reflect.Modifier.isStatic(it.modifiers) && it.name.startsWith("ACTION_") && it.type == String::class.java }
+        .map { it.isAccessible = true; it.get(null) as String }
+    private val loginActions = webActions + LoginActivity.ACTION + AmazonLoginActivity.ACTION
 
     @Test fun everySignInActionIsExported() {
+        // The constants are there to read (and include the ones this test was written for).
+        assertTrue(webActions.toString(), webActions.containsAll(listOf("SPOTIFY_LOGIN", "APPLE_LOGIN", "DEEZER_LOGIN", "SOUNDCLOUD_LOGIN",
+            "LIVEONE_LOGIN", "ANGHAMI_LOGIN", "QOBUZ_LOGIN", "GAANA_LOGIN").map { "com.xlollx.songport.ytmbridge.$it" }))
         val manifest = File("src/main/AndroidManifest.xml").readText()
         loginActions.forEach { a -> assertTrue("$a is declared", manifest.contains("<action android:name=\"$a\" />")) }
-        // The web sign-ins (Spotify, Apple Music, Deezer, SoundCloud, Anghami, Qobuz, Gaana) share one exported activity.
+        // The web sign-ins share one exported activity, which declares every one of its actions.
         val web = Regex("""<activity\s+android:name="com\.xlollx\.songport\.ytmbridge\.WebLoginActivity"(.*?)</activity>""", RegexOption.DOT_MATCHES_ALL)
             .find(manifest)?.groupValues?.get(1) ?: ""
         assertTrue(web.contains("android:exported=\"true\""))
-        listOf("SPOTIFY_LOGIN", "APPLE_LOGIN", "DEEZER_LOGIN", "SOUNDCLOUD_LOGIN", "ANGHAMI_LOGIN", "QOBUZ_LOGIN", "GAANA_LOGIN").forEach { assertTrue(it, web.contains("ytmbridge.$it")) }
+        webActions.forEach { assertTrue(it, web.contains("<action android:name=\"$it\" />")) }
+    }
+
+    /** Trackhop 2.3 starts these two: declared ahead of the sync that brings their screens. */
+    @Test fun audiomackAndTunefindSignInsAreExported() {
+        val manifest = File("src/main/AndroidManifest.xml").readText()
+        for (a in listOf("AUDIOMACK_LOGIN", "TUNEFIND_LOGIN")) assertTrue(a, manifest.contains("<action android:name=\"com.xlollx.songport.ytmbridge.$a\" />"))
     }
 
     /** The intents the shared sign-in screen builds use exactly the actions the manifest exports. */
