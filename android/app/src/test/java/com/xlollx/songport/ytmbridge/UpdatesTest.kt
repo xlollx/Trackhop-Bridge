@@ -86,4 +86,13 @@ class UpdatesTest {
         assertNull(Updates.parseRelease("""{"tag_name":"v1.5.0","draft":true}"""))
         assertNull(Updates.parseRelease("not json"))
     }
+
+    @Test fun onlyOwnReleasePagesAreOpened() {
+        assertTrue(Updates.isReleaseUrl(url))
+        assertTrue(Updates.isReleaseUrl(Updates.RELEASES_URL))
+        assertTrue(!Updates.isReleaseUrl("https://github.com/xlollx/Trackhop-Bridge/releases.evil.com/x"))
+        assertTrue(!Updates.isReleaseUrl("https://evil.example/xlollx/Trackhop-Bridge/releases/tag/v1"))
+        assertTrue(!Updates.isReleaseUrl("file:///sdcard/x"))
+        assertTrue(!Updates.isReleaseUrl(null))
+    }
 }

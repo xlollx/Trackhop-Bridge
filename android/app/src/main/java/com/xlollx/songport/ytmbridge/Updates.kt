@@ -29,6 +29,9 @@ sealed interface UpdateDecision {
 object Updates {
     const val RELEASES_URL = "https://github.com/xlollx/Trackhop-Bridge/releases"
 
+    /** Only this Bridge's own release pages may be opened from the notification (any app can start MainActivity). */
+    fun isReleaseUrl(u: String?): Boolean = u != null && (u == RELEASES_URL || u.startsWith("$RELEASES_URL/"))
+
     /**
      * [installedCode]/[installedName] are this Bridge's, [trackhopCode] the installed Trackhop's
      * versionCode (null when it is not installed), [lastNotifiedCode]/[lastNotifiedName] the last
