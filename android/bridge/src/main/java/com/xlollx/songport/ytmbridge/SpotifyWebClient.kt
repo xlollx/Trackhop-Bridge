@@ -107,23 +107,33 @@ class SpotifyWebClient(private val host: Host) {
         val clientId = p.clientId
         val version = p.clientVersion ?: host.get("appVersion") ?: DEFAULT_APP_VERSION
         val deviceId = WebHost.cookieValue(cookies(), "sp_t") ?: host.get("deviceId") ?: java.util.UUID.randomUUID().toString().replace("-", "").also { host.put("deviceId", it) }
-        val body = jsonObj(
-            "client_data" to jsonObj(
-                "client_version" to version,
-                "client_id" to clientId,
-                "js_sdk_data" to jsonObj(
-                    "device_brand" to "unknown", "device_model" to "unknown", "os" to "windows", "os_version" to "NT 10.0",
-                    "device_id" to deviceId, "device_type" to "computer",
+        fun ask(id: String): Triple<Int, String, JsonElement> {
+            val body = jsonObj(
+                "client_data" to jsonObj(
+                    "client_version" to version,
+                    "client_id" to id,
+                    "js_sdk_data" to jsonObj(
+                        "device_brand" to "unknown", "device_model" to "unknown", "os" to "windows", "os_version" to "NT 10.0",
+                        "device_id" to deviceId, "device_type" to "computer",
+                    ),
                 ),
-            ),
-        )
-        val req = Request.Builder().url("https://clienttoken.spotify.com/v1/clienttoken")
-            .post(body.toString().toRequestBody(JSON))
-            .header("Accept", "application/json").header("Content-Type", "application/json")
-            .header("User-Agent", host.userAgent).header("Origin", "https://open.spotify.com").header("Referer", "https://open.spotify.com/").build()
-        var status = 0
-        var raw = ""
-        val j = http.newCall(req).execute().use { r -> status = r.code; raw = r.body?.string() ?: ""; runCatching { parseJson(raw) }.getOrDefault(JsonNull) }
+            )
+            val req = Request.Builder().url("https://clienttoken.spotify.com/v1/clienttoken")
+                .post(body.toString().toRequestBody(JSON))
+                .header("Accept", "application/json").header("Content-Type", "application/json")
+                .header("User-Agent", host.userAgent).header("Origin", "https://open.spotify.com").header("Referer", "https://open.spotify.com/").build()
+            return http.newCall(req).execute().use { r ->
+                val raw = r.body?.string() ?: ""
+                Triple(r.code, raw, runCatching { parseJson(raw) }.getOrDefault(JsonNull))
+            }
+        }
+        var (status, raw, j) = ask(clientId)
+        // 400 with an empty body is how Spotify answers an unknown client id (11/2026 logs, reproduced): the id read
+        // from the page can be missing or not the player's; the player's own, known one is tried before giving up.
+        if (j["granted_token"]["token"].str == null && status == 400 && clientId != WEB_PLAYER_CLIENT_ID) {
+            BridgeNet.log("spotify", "client token: the page's client id was refused (HTTP 400), trying the player's known one")
+            ask(WEB_PLAYER_CLIENT_ID).let { status = it.first; raw = it.second; j = it.third }
+        }
         val token = j["granted_token"]["token"].str
         if (token == null) {
             // What came back instead, for the diagnostics log: the status, the answer's type and the
@@ -436,7 +446,7 @@ class SpotifyWebClient(private val host: Host) {
                 val uri = d["uri"].str ?: it["item"]["_uri"].str ?: continue
                 if (!uri.startsWith("spotify:playlist:")) continue
                 val owner = d["ownerV2"]["data"]["username"].str ?: d["ownerV2"]["data"]["uri"].str?.substringAfterLast(':') ?: d["owner"]["username"].str
-                out += PlaylistDto(uri.substringAfterLast(':'), d["name"].str ?: "", -1, owned = me == null || owner == null || owner == me)
+                out += PlaylistDto(uri.substringAfterLast(':'), d["name"].str ?: "", -1, owned = me == null || owner == null || owner == me, image = imageOf(d))
             }
             val total = lib["totalCount"].long?.toInt() ?: 0
             offset += 50
@@ -490,8 +500,12 @@ class SpotifyWebClient(private val host: Host) {
         val p = j["data"]["playlistV2"]
         val me = runCatching { profile().first }.getOrNull()
         val owner = p["ownerV2"]["data"]["username"].str ?: p["ownerV2"]["data"]["uri"].str?.substringAfterLast(':')
-        return PlaylistDto(id, p["name"].str ?: id, p["content"]["totalCount"].long?.toInt() ?: -1, owned = me != null && owner == me, description = p["description"].str ?: "")
+        return PlaylistDto(id, p["name"].str ?: id, p["content"]["totalCount"].long?.toInt() ?: -1, owned = me != null && owner == me, description = p["description"].str ?: "", image = imageOf(p))
     }
+
+    /** A playlist's picture as the player lists it: `images.items[].sources[]` (its own, or Spotify's mosaic). */
+    private fun imageOf(d: JsonElement?): String? =
+        pickImage(d["images"]["items"].arr.flatMap { it["sources"].arr }.map { it["url"].str to it["width"].long })
 
     fun playlistTracks(id: String): List<TrackDto> {
         val out = ArrayList<TrackDto>()
@@ -645,6 +659,69 @@ class SpotifyWebClient(private val host: Host) {
                 artists = d["artists"]["items"].arr.mapNotNull { it["profile"]["name"].str?.takeIf { n -> n.isNotBlank() } },
             )
         }.distinctBy { it.uri }
+    }
+
+    // ---- charts.spotify.com
+
+    /**
+     * What charts.spotify.com's service answers to the signed-in player: `GET /auth/v1/overview/{COUNTRY}`
+     * (its sections of charts and the countries it has them for) and `GET /auth/v0/charts/{alias}/latest`
+     * (one chart's latest entries), as the raw JSON; the core reads it (SpotifyCharts). The same bearer
+     * as every other call here, with the headers the capture of the site showed (app-platform,
+     * spotify-app-version) and no client token. [country]: two capital letters or GLOBAL.
+     */
+    fun chartsOverview(country: String): JsonElement {
+        require(country == "GLOBAL" || country.matches(Regex("[A-Z]{2}"))) { "country" }
+        return charts("/auth/v1/overview/$country")
+    }
+
+    fun chart(alias: String): JsonElement {
+        require(alias.matches(Regex("[a-z0-9][a-z0-9_-]{0,100}"))) { "chart" }
+        return charts("/auth/v0/charts/$alias/latest")
+    }
+
+    /**
+     * Whether the account has used charts.spotify.com before: `GET /auth/v0/userprofile/onboarding` answers
+     * 200 then and 404 the first time. Nothing is sent to change that here ([chartsAccept] does, only when asked to).
+     */
+    fun chartsOnboarded(): Boolean {
+        val (code, text) = chartsCall("GET", "/auth/v0/userprofile/onboarding", null)
+        return when (code) {
+            in 200..299 -> true
+            404 -> false
+            else -> throw BridgeException("Spotify charts: HTTP $code on the onboarding ${text.take(120)}")
+        }
+    }
+
+    /**
+     * The site's own first-visit step: `POST /auth/v0/userprofile/onboarding` with the terms signed. Sent
+     * only after the person agreed to charts.spotify.com's terms in Trackhop (SpotifyCharts).
+     */
+    fun chartsAccept() {
+        val body = jsonObj("chartsUserType" to CHARTS_USER_TYPE, "termsAndConditionsSigned" to true)
+        val (code, text) = chartsCall("POST", "/auth/v0/userprofile/onboarding", body)
+        if (code !in 200..299) throw BridgeException("Spotify charts: HTTP $code on the onboarding ${text.take(120)}")
+    }
+
+    private fun charts(path: String): JsonElement {
+        val (code, text) = chartsCall("GET", path, null)
+        if (code == 404) throw BridgeException("Spotify charts: HTTP 404 on ${path.substringBefore('?')} (the site may want its terms accepted first)")
+        if (code !in 200..299) throw BridgeException("Spotify charts: HTTP $code on ${path.substringBefore('?')} ${text.take(120)}")
+        return runCatching { parseJson(text) }.getOrNull() ?: throw BridgeException("Spotify charts: an answer that is no JSON")
+    }
+
+    private fun chartsCall(method: String, path: String, body: JsonObject?, retry: Boolean = true): Pair<Int, String> {
+        val b = Request.Builder().url("$CHARTS_HOST$path")
+            .header("Authorization", "Bearer ${host.bearer()}")
+            .header("spotify-app-version", appVersion()).header("app-platform", "WebPlayer")
+            .header("Accept", "application/json").header("Accept-Language", "en")
+            .header("Origin", "https://charts.spotify.com").header("Referer", "https://charts.spotify.com/")
+            .header("User-Agent", host.userAgent)
+        val req = if (body == null) b.get().build() else b.post(body.toString().toRequestBody(JSON)).header("Content-Type", "application/json").build()
+        val (code, text, wait) = send(req)
+        if (code == 401 && retry) { host.bearerRefused(); return chartsCall(method, path, body, retry = false) }
+        if (code == 429) throw BridgeException("Spotify asks to slow down (429, retry in $wait s)")
+        return code to text
     }
 
     // ---- concerts
@@ -958,6 +1035,9 @@ class SpotifyWebClient(private val host: Host) {
     }
 
     companion object {
+        const val CHARTS_HOST = "https://charts-spotify-com-service.spotify.com"
+        /** The site's own value for an account that listens (the capture shows the key, not the value: this is its default). */
+        const val CHARTS_USER_TYPE = "LISTENER"
         /** Writes that add: never sent a second time after an answer that leaves their outcome unknown (#42). */
         private val NOT_REPEATED = setOf("addToPlaylist")
         private const val OUTCOME_UNKNOWN = "outcome unknown"
@@ -998,8 +1078,8 @@ class SpotifyWebClient(private val host: Host) {
          * "timed out"), not a reason to send the user to the sign-in page.
          */
         fun tokenFailure(error: String?): String =
-            if (error == null) "Spotify did not hand out a token in time (timed out): the web player was slow to load, trying again"
-            else "Spotify did not hand out a token: $error" + if (error.contains("sign in", true)) "" else " (trying again shortly)"
+            if (error == null) "Spotify did not hand out a token in time (timed out): the web player was slow to load"
+            else "Spotify did not hand out a token: $error"
         @Volatile private var lastClientTokenError: String? = null
         const val SPCLIENT = "https://spclient.wg.spotify.com"
         /** Where the player sends a playlist's picture before the playlist store registers it. */

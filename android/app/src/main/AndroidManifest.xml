@@ -60,7 +60,8 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
-        <!-- Spotify, Apple Music, Deezer, SoundCloud, LiveOne, Anghami, Qobuz and Gaana web sessions: the user signs in on the service's own page. -->
+        <!-- Spotify, Apple Music, Deezer, SoundCloud, LiveOne, Anghami, Qobuz, Gaana, Audiomack and Tunefind web sessions:
+             the user signs in on the service's own page. Every WebLoginActivity.ACTION_* must be here (IpcContractTest). -->
         <activity
             android:name="com.xlollx.songport.ytmbridge.WebLoginActivity"
             android:exported="true"
@@ -75,6 +76,8 @@
                 <action android:name="com.xlollx.songport.ytmbridge.ANGHAMI_LOGIN" />
                 <action android:name="com.xlollx.songport.ytmbridge.QOBUZ_LOGIN" />
                 <action android:name="com.xlollx.songport.ytmbridge.GAANA_LOGIN" />
+                <action android:name="com.xlollx.songport.ytmbridge.AUDIOMACK_LOGIN" />
+                <action android:name="com.xlollx.songport.ytmbridge.TUNEFIND_LOGIN" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>

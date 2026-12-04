@@ -16,15 +16,13 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
 import androidx.activity.addCallback
-import androidx.webkit.ServiceWorkerClientCompat
-import androidx.webkit.ServiceWorkerControllerCompat
 import androidx.webkit.WebViewFeature
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 
 /**
- * Shared sign-in screen for the web sessions (Spotify, Apple Music, Deezer, SoundCloud, LiveOne, Anghami, Qobuz, Gaana). The user signs in on the
+ * Shared sign-in screen for the web sessions (Spotify, Apple Music, Deezer, SoundCloud, LiveOne, Anghami, Qobuz, Gaana, Audiomack). The user signs in on the
  * service's own page; the activity polls the cookie jar of the service's domain and, as soon as the
  * session cookie is there, stores the cookies encrypted and closes. Trackhop starts it with the
  * actions declared in the manifest.
@@ -51,6 +49,8 @@ class WebLoginActivity : ComponentActivity() {
     /** The account this sign-in is for: "" for the one there has always been, "2", "3"… for an extra one (see [Slots]). */
     private var slot: String = Slots.PRIMARY
     private lateinit var notice: android.widget.TextView
+    /** "The WebView may be outdated": shown only after a failed sign-in on an old WebView; never blocks. */
+    private lateinit var oldNotice: android.widget.TextView
     private var seen: DataDome.Kind? = null
 
     // SoundCloud: what the page shows of its session. The first three are written from WebView threads.
@@ -75,16 +75,18 @@ class WebLoginActivity : ComponentActivity() {
             ACTION_ANGHAMI -> ANGHAMI
             ACTION_QOBUZ -> QOBUZ
             ACTION_GAANA -> GAANA
+            ACTION_AUDIOMACK -> AUDIOMACK
+            ACTION_TUNEFIND -> TUNEFIND
             else -> intent.getStringExtra(EXTRA_SERVICE) ?: SPOTIFY
         }
         // An extra account signs in inside its own WebView profile; SoundCloud serves one account.
-        slot = if (service == SOUNDCLOUD) Slots.PRIMARY else Slots.valid(intent.getStringExtra(Slots.EXTRA))
+        slot = if (service == SOUNDCLOUD || service == TUNEFIND) Slots.PRIMARY else Slots.valid(intent.getStringExtra(Slots.EXTRA))
         if (slot.isNotEmpty() && !Slots.supported()) {
             android.widget.Toast.makeText(this, Slots.UNSUPPORTED, android.widget.Toast.LENGTH_LONG).show()
             setResult(RESULT_CANCELED); finish(); return
         }
         // Deezer and SoundCloud came with a notice that names them: an acceptance of the older one does not cover them.
-        Disclaimer.require(this, if (service == DEEZER || service == SOUNDCLOUD || service == LIVEONE || service == ANGHAMI || service == QOBUZ || service == GAANA) Disclaimer.VERSION else 1) { setup() }
+        Disclaimer.require(this, if (service == DEEZER || service == SOUNDCLOUD || service == LIVEONE || service == ANGHAMI || service == QOBUZ || service == GAANA || service == AUDIOMACK || service == TUNEFIND) Disclaimer.VERSION else 1) { setup() }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -123,6 +125,12 @@ class WebLoginActivity : ComponentActivity() {
             visibility = android.view.View.GONE
         }
         // The page sits in a frame so a sign-in popup (Facebook, Google, Apple ID) can open above it.
+        oldNotice = android.widget.TextView(this).apply {
+            textSize = 14f
+            setPadding(24, 16, 24, 16)
+            setBackgroundColor(0x33FFB300)
+            visibility = android.view.View.GONE
+        }
         frame = android.widget.FrameLayout(this).apply {
             layoutParams = android.widget.LinearLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
         }
@@ -132,7 +140,7 @@ class WebLoginActivity : ComponentActivity() {
         // An extra account's page runs in that account's profile: set before anything loads.
         Slots.apply(web, service, slot)
         frame.addView(web)
-        root.addView(bar); root.addView(notice); root.addView(frame)
+        root.addView(bar); root.addView(notice); root.addView(oldNotice); root.addView(frame)
         setContentView(root)
         // Edge to edge: the bar would otherwise sit under the status bar, and the keyboard over the fields.
         BridgeInsets.fit(root)
@@ -164,15 +172,13 @@ class WebLoginActivity : ComponentActivity() {
         if (service in WATCHED_IN_WORKER &&
             WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_BASIC_USAGE) &&
             WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_SHOULD_INTERCEPT_REQUEST)) runCatching {
-            ServiceWorkerControllerCompat.getInstance().setServiceWorkerClient(object : ServiceWorkerClientCompat() {
-                override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse? {
-                    watchSoundCloud(request)
-                    watchAnghami(request.url.toString(), request, "worker")
-                    watchQobuz(request)
-                    watchGaana(request)
-                    return null
-                }
-            })
+            // In the account's own profile: an extra account's workers are seen only there (#12).
+            Slots.watchWorkers(service, slot) { request ->
+                watchSoundCloud(request)
+                watchAnghami(request.url.toString(), request, "worker")
+                watchQobuz(request)
+                watchGaana(request)
+            }
         }
         web.webViewClient = object : SafeWebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -222,6 +228,8 @@ class WebLoginActivity : ComponentActivity() {
                 if (service == APPLE) view.evaluateJavascript(
                     "(function(){try{return MusicKit.getInstance().developerToken||''}catch(e){return ''}})()"
                 ) { v -> AppleBridge.rememberDeveloperToken(applicationContext, v?.trim('"'), slot) }
+                // Spotify's "Oops! Something went wrong" and its like: with an old WebView, say it may be the cause.
+                if (WebViewAge.looksLikeSignInError(view.title)) webViewMayBeOld("error page \"${view.title.orEmpty().take(60)}\" on ${Uri.parse(url).host.orEmpty()}")
                 check()
             }
         }
@@ -279,9 +287,12 @@ class WebLoginActivity : ComponentActivity() {
         // An account that is not signed in starts without the service's cookies, as Amazon's sign-in
         // does and as after its sign-out: cookies left in the WebView would open the old account in
         // silence, with no way to choose another (Deezer, 16/11/2026). A signed-in account keeps its own.
+        // The page's own storage too: Gaana's uToken, Qobuz's and Anghami's player state would
+        // otherwise sign the old account back in within seconds (#9).
         sessionOf()?.takeIf { !it.isConnected(applicationContext) }?.let { s ->
             val n = s.clearCookies()
-            BridgeNet.log(service, "sign-in started for an account not signed in ($n old cookies of the service removed first, so its page asks which account)")
+            val sites = WebReset.forgetStorage(s)
+            BridgeNet.log(service, "sign-in started for an account not signed in ($n old cookies of the service removed first, and the stored data of $sites sites, so its page asks which account)")
         }
         web.loadUrl(when (service) {
             APPLE -> AppleBridge.HOME
@@ -291,6 +302,8 @@ class WebLoginActivity : ComponentActivity() {
             ANGHAMI -> AnghamiWebClient.LOGIN_URL
             QOBUZ -> QobuzWebClient.LOGIN_URL
             GAANA -> GaanaWebClient.LOGIN_URL
+            AUDIOMACK -> AudiomackBridge.LOGIN_URL
+            TUNEFIND -> TunefindWebClient.LOGIN_URL
             else -> SpotifyBridge.LOGIN_URL
         })
         // Sign-in overlays (Apple ID) do not navigate: poll the cookie jar while the screen is open.
@@ -427,6 +440,7 @@ class WebLoginActivity : ComponentActivity() {
 
     /** DONE without a session: said to the person (in words that name no app), and for SoundCloud, what was tried. */
     private fun noSession() {
+        webViewMayBeOld("Done without a session")
         if (service == SOUNDCLOUD) BridgeNet.log("soundcloud", noSessionReport())
         // Always a way out: a sign-in that cannot finish ("No Spotify account found" after Google, a
         // page whose Back only leads to redirects) must not keep the user on this screen.
@@ -435,6 +449,19 @@ class WebLoginActivity : ComponentActivity() {
             .setPositiveButton(R.string.bridge_login_stay, null)
             .setNegativeButton(R.string.bridge_login_leave) { _, _ -> setResult(RESULT_CANCELED); finish() }
             .show()
+    }
+
+    /** The sign-in went wrong ([what]): on a WebView below the threshold, the notice (tap: its Play page, when it has one) and a line in the log. */
+    private fun webViewMayBeOld(what: String) {
+        val wv = WebViewInfo.current() ?: return
+        if (!WebViewAge.showAfterFailure(wv.second, failed = true)) return
+        val shown = WebViewInfo.noticeFor(this) ?: return
+        BridgeNet.log(serviceName().lowercase(), "sign-in: $what, and the WebView is old (${wv.first} ${wv.second}, below ${WebViewAge.MIN_MAJOR})")
+        val open = shown.second
+        oldNotice.text = shown.first + if (open != null) "\n" + getString(R.string.webview_old_update) else ""
+        oldNotice.setOnClickListener(if (open != null) android.view.View.OnClickListener { open() } else null)
+        oldNotice.isClickable = open != null
+        oldNotice.visibility = android.view.View.VISIBLE
     }
 
     /** Which sources were tried, by name only: cookie names, hosts, header schemes and localStorage keys, never a value. */
@@ -480,6 +507,8 @@ class WebLoginActivity : ComponentActivity() {
         ANGHAMI -> AnghamiBridge.session(slot)
         QOBUZ -> QobuzBridge.session(slot)
         GAANA -> GaanaBridge.session(slot)
+        AUDIOMACK -> AudiomackBridge.session(slot)
+        TUNEFIND -> TunefindBridge.session(slot)
         else -> null
     }
 
@@ -493,6 +522,8 @@ class WebLoginActivity : ComponentActivity() {
         ANGHAMI -> "Anghami"
         QOBUZ -> "Qobuz"
         GAANA -> "Gaana"
+        AUDIOMACK -> "Audiomack"
+        TUNEFIND -> "Tunefind"
         else -> "Spotify"
     }
 
@@ -514,15 +545,18 @@ class WebLoginActivity : ComponentActivity() {
         if (service == LIVEONE) return checkLiveOne()
         if (service == ANGHAMI || service == QOBUZ) return false
         if (service == GAANA) return checkGaana()
+        if (service == TUNEFIND) return checkTunefind()
         val origin = when (service) {
             APPLE -> "https://music.apple.com"
             DEEZER -> DeezerBridge.ORIGIN
+            AUDIOMACK -> AudiomackBridge.ORIGIN
             else -> "https://open.spotify.com"
         }
         val cookies = jar().getCookie(origin) ?: return false
         val ok = when (service) {
             APPLE -> AppleBridge.signedIn(cookies)
             DEEZER -> DeezerBridge.signedIn(cookies)
+            AUDIOMACK -> AudiomackBridge.signedIn(cookies)
             else -> SpotifyBridge.signedIn(cookies)
         }
         if (!ok) return false
@@ -530,9 +564,12 @@ class WebLoginActivity : ComponentActivity() {
         val sess = when (service) {
             APPLE -> AppleBridge.session(slot)
             DEEZER -> DeezerBridge.session(slot)
+            AUDIOMACK -> AudiomackBridge.session(slot)
             else -> SpotifyBridge.session(slot)
         }
         // A new sign-in may be another account: nothing cached from the previous one is reused.
+        // Audiomack's own values for signing stay (they are the site's, not the account's); its slug is the account's.
+        if (service == AUDIOMACK) sess.put(applicationContext, AudiomackWebClient.SLUG, null)
         if (service == DEEZER) {
             sess.put(applicationContext, "sid", null)
             DeezerWebClient.FAMILY_KEYS.forEach { sess.put(applicationContext, it, null) }
@@ -573,17 +610,31 @@ class WebLoginActivity : ComponentActivity() {
     private fun verifyLiveOne(value: String, token: String) {
         val app = applicationContext
         thread {
+            val before = LiveOneBridge.session(slot).snapshot(app)
             val why = LiveOneBridge.keep(app, value, slot) ?: runCatching { LiveOneWebClient(app, slot).apply { wsToken(renew = true); presets() }; null }
                 .getOrElse { it.message ?: it.javaClass.simpleName }
             handler.post {
                 liveOneReading = false
-                if (done || isFinishing) return@post
+                if (done) return@post
+                if (isFinishing) { if (why != null) undo(LiveOneBridge.session(slot), before); return@post }
                 if (why == null) { finishLiveOne(); return@post }
                 liveOneRefused = token
                 LiveOneBridge.session(slot).clear(app)
+                LiveOneBridge.session(slot).putBack(app, before)
                 BridgeNet.log("liveone", "sign-in: the page's session was refused ($why); waiting for the page to renew it")
             }
         }
+    }
+
+    /**
+     * A session kept to be tried, then refused after the screen closed (#13): it is not left as the
+     * account's, and what was kept before it ([before], nothing for an account not signed in) comes back.
+     */
+    private fun undo(s: WebSession, before: Map<String, Any?>) {
+        val app = applicationContext
+        s.forgetStored(app)
+        s.putBack(app, before)
+        BridgeNet.log(service, "sign-in: closed while a session was tried and refused; " + if (before.isEmpty()) "nothing kept" else "the earlier session put back")
     }
 
     private fun finishLiveOne() {
@@ -655,11 +706,13 @@ class WebLoginActivity : ComponentActivity() {
         if (done) return
         val app = applicationContext
         thread {
+            val before = AnghamiBridge.session(slot).snapshot(app)
             val why = AnghamiBridge.keep(app, sid, fingerprint, slot, fromPage = fromPage) ?: runCatching { AnghamiWebClient(app, slot, renews = false).playlists(); null }
                 .getOrElse { it.message ?: it.javaClass.simpleName }
             handler.post {
                 anghamiTrying = false
-                if (done || isFinishing) return@post
+                if (done) return@post
+                if (isFinishing) { if (why != null) undo(AnghamiBridge.session(slot), before); return@post }
                 if (why == null) {
                     done = true
                     BridgeNet.log("anghami", "sign-in: session kept")
@@ -670,6 +723,7 @@ class WebLoginActivity : ComponentActivity() {
                 // Only what was kept: the page's own cookies stay (it is signed in, and a bot check
                 // may have left some), or the next try starts from a page that lost them.
                 AnghamiBridge.session(slot).forgetStored(app)
+                AnghamiBridge.session(slot).putBack(app, before)
                 // A session Anghami ended is not tried again; one that failed otherwise (the engine
                 // starting, a timeout) gets a few more tries as the page goes on.
                 val tries = anghamiTries.merge(sid, 1, Int::plus) ?: 1
@@ -715,11 +769,13 @@ class WebLoginActivity : ComponentActivity() {
         val app = applicationContext
         thread {
             var account: String? = null
+            val before = QobuzBridge.session(slot).snapshot(app)
             val why = QobuzBridge.keep(app, token, appId, slot = slot, fromPage = fromPage) ?: runCatching { account = QobuzWebClient(app, slot, renews = false).probe(); null }
                 .getOrElse { it.message ?: it.javaClass.simpleName }
             handler.post {
                 qobuzTrying = false
-                if (done || isFinishing) return@post
+                if (done) return@post
+                if (isFinishing) { if (why != null) undo(QobuzBridge.session(slot), before); return@post }
                 if (why == null) {
                     done = true
                     account?.let { QobuzBridge.name(app, it, slot) }
@@ -729,10 +785,55 @@ class WebLoginActivity : ComponentActivity() {
                     return@post
                 }
                 QobuzBridge.session(slot).clear(app)
+                QobuzBridge.session(slot).putBack(app, before)
                 if (fromPage) { qobuzRefused = token; BridgeNet.log("qobuz", "sign-in: the page's session was refused ($why)") }
                 else android.widget.Toast.makeText(this, "Qobuz: $why", android.widget.Toast.LENGTH_LONG).show()
             }
         }
+    }
+
+    /**
+     * Tunefind: the site's session is its cookies. Once the page is on tunefind.com (not a sign-in
+     * popup), the jar is kept and tried (`/api-request/me` must say the account is signed in);
+     * a visitor's cookies are refused, and the jar is tried again a few seconds later, not at every poll.
+     */
+    @Volatile private var tunefindTrying = false
+    private var tunefindLast = 0L
+    private fun checkTunefind(): Boolean {
+        if (done || tunefindTrying || popups.isNotEmpty() || !::web.isInitialized) return false
+        val host = runCatching { android.net.Uri.parse(web.url ?: "").host }.getOrNull().orEmpty()
+        if (host != "tunefind.com" && !host.endsWith(".tunefind.com")) return false
+        val now = System.currentTimeMillis()
+        if (now - tunefindLast < 6_000) return false
+        val jar = jar().getCookie(TunefindWebClient.SITE)
+        if (!TunefindWebClient.hasCookies(jar)) return false
+        tunefindLast = now
+        tunefindTrying = true
+        val app = applicationContext
+        thread {
+            // Tried with the jar as it is, before anything is kept: a visitor's cookies leave no session behind.
+            val trial = object : WebHost {
+                override fun cookies(): String? = jar
+                override fun account(): String? = null
+                override fun get(key: String): String? = null
+                override fun put(key: String, value: String?) {}
+                override val userAgent: String get() = BridgeUa.desktop(app)
+            }
+            val why = runCatching { TunefindWebClient(trial).probe() }
+            handler.post {
+                tunefindTrying = false
+                if (done || isFinishing) return@post
+                val account = why.getOrNull()
+                if (account != null) {
+                    done = true
+                    TunefindBridge.keep(app, jar!!, slot, account)
+                    BridgeNet.log("tunefind", "sign-in: session kept")
+                    setResult(RESULT_OK)
+                    finish()
+                }
+            }
+        }
+        return false
     }
 
     /**
@@ -798,11 +899,13 @@ class WebLoginActivity : ComponentActivity() {
         val app = applicationContext
         thread {
             var account: String? = null
+            val before = GaanaBridge.session(slot).snapshot(app)
             val why = GaanaBridge.keep(app, token, deviceId ?: gaanaDevice, country ?: gaanaCountry, slot = slot, fromPage = from != null) ?: runCatching { account = GaanaWebClient(app, slot, renews = false).probe(); null }
                 .getOrElse { it.message ?: it.javaClass.simpleName }
             handler.post {
                 gaanaTrying = false
-                if (done || isFinishing) return@post
+                if (done) return@post
+                if (isFinishing) { if (why != null) undo(GaanaBridge.session(slot), before); return@post }
                 if (why == null) {
                     done = true
                     account?.let { GaanaBridge.name(app, it, slot) }
@@ -813,6 +916,7 @@ class WebLoginActivity : ComponentActivity() {
                 }
                 // Only what was kept: the page stays signed in for the next try.
                 GaanaBridge.session(slot).forgetStored(app)
+                GaanaBridge.session(slot).putBack(app, before)
                 // A session Gaana ended is not tried again; one that failed otherwise (no network, a
                 // timeout) gets a few more tries as the page goes on.
                 val tries = gaanaTries.merge(token, 1, Int::plus) ?: 1
@@ -829,12 +933,16 @@ class WebLoginActivity : ComponentActivity() {
         if (done) return
         val app = applicationContext
         thread {
+            val before = LiveOneBridge.session(slot).snapshot(app)
             val why = LiveOneBridge.keep(app, value, slot) ?: runCatching { LiveOneWebClient(app, slot).apply { wsToken(renew = true); presets() }; null }
                 .getOrElse { it.message ?: it.javaClass.simpleName }
             handler.post {
-                if (done || isFinishing) return@post
+                if (done) return@post
+                if (isFinishing) { if (why != null) undo(LiveOneBridge.session(slot), before); return@post }
                 if (why == null) return@post finishLiveOne()
-                LiveOneBridge.session(slot).clear(app)
+                // A pasted session refused: the one that worked before stays (#13).
+                LiveOneBridge.session(slot).forgetStored(app)
+                LiveOneBridge.session(slot).putBack(app, before)
                 android.widget.Toast.makeText(this, "LiveOne: $why", android.widget.Toast.LENGTH_LONG).show()
             }
         }
@@ -874,6 +982,7 @@ class WebLoginActivity : ComponentActivity() {
                     APPLE -> AppleBridge.storefront(app, slot)?.let { "Apple Music (${it.uppercase()})" }
                     DEEZER -> DeezerBridge.accountName(app, slot)
                     SOUNDCLOUD -> SoundCloudBridge.accountName(app)
+                    AUDIOMACK -> AudiomackBridge.accountName(app, slot)
                     else -> SpotifyBridge.accountInfo(app, slot).let { (id, name) -> id?.let { sess.put(app, "userId", it) }; name }
                 }
             }.getOrNull()
@@ -885,9 +994,7 @@ class WebLoginActivity : ComponentActivity() {
         handler.removeCallbacksAndMessages(null)
         // The service-worker observer was this screen's: it goes with it.
         if (serviceOrNull() in WATCHED_IN_WORKER && WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_SHOULD_INTERCEPT_REQUEST)) runCatching {
-            ServiceWorkerControllerCompat.getInstance().setServiceWorkerClient(object : ServiceWorkerClientCompat() {
-                override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse? = null
-            })
+            Slots.watchWorkers(service, slot, null)
         }
         popups.forEach { runCatching { it.destroy() } }
         if (::web.isInitialized) web.destroy()
@@ -903,6 +1010,8 @@ class WebLoginActivity : ComponentActivity() {
         const val ACTION_ANGHAMI = "com.xlollx.songport.ytmbridge.ANGHAMI_LOGIN"
         const val ACTION_QOBUZ = "com.xlollx.songport.ytmbridge.QOBUZ_LOGIN"
         const val ACTION_GAANA = "com.xlollx.songport.ytmbridge.GAANA_LOGIN"
+        const val ACTION_AUDIOMACK = "com.xlollx.songport.ytmbridge.AUDIOMACK_LOGIN"
+        const val ACTION_TUNEFIND = "com.xlollx.songport.ytmbridge.TUNEFIND_LOGIN"
         const val EXTRA_SERVICE = "service"
         const val SPOTIFY = "spotify"
         const val APPLE = "apple"
@@ -912,6 +1021,8 @@ class WebLoginActivity : ComponentActivity() {
         const val ANGHAMI = "anghami"
         const val QOBUZ = "qobuz"
         const val GAANA = "gaana"
+        const val AUDIOMACK = "audiomack"
+        const val TUNEFIND = "tunefind"
 
         /** The services whose players may call their API from a service worker, watched there too. */
         private val WATCHED_IN_WORKER = setOf(SOUNDCLOUD, ANGHAMI, QOBUZ, GAANA)
@@ -926,6 +1037,8 @@ class WebLoginActivity : ComponentActivity() {
                 ANGHAMI -> ACTION_ANGHAMI
                 QOBUZ -> ACTION_QOBUZ
                 GAANA -> ACTION_GAANA
+                AUDIOMACK -> ACTION_AUDIOMACK
+                TUNEFIND -> ACTION_TUNEFIND
                 else -> ACTION_SPOTIFY
             }).apply { if (slot.isNotEmpty()) putExtra(Slots.EXTRA, slot) }
     }

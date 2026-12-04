@@ -60,11 +60,29 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         UpdateCheck.ensureScheduled(applicationContext)
+        openRelease(intent)
         setContent {
             BridgeTheme {
                 Surface(Modifier.fillMaxSize()) { Screen() }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        openRelease(intent)
+    }
+
+    /** The update notification: opens the release page, but only this Bridge's own (anyone can start this screen). */
+    private fun openRelease(i: Intent?) {
+        val u = i?.getStringExtra(EXTRA_OPEN_RELEASE) ?: return
+        i.removeExtra(EXTRA_OPEN_RELEASE)
+        if (Updates.isReleaseUrl(u)) runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u))) }
+    }
+
+    companion object {
+        const val EXTRA_OPEN_RELEASE = "openRelease"
     }
 }
 

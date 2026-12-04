@@ -27,6 +27,8 @@ class NetRelayTest {
         assertTrue(NetRelay.allowed("https://coussa.anghami.com/gateway.php"))
         assertTrue(NetRelay.allowed("https://vm.tiktok.com/abc/"))
         assertTrue(NetRelay.allowed("https://www.jiosaavn.com/api.php?__call=webapi.get"))
+        assertTrue(NetRelay.allowed("https://www.tunefind.com/show/123/season-1/9"))
+        assertFalse(NetRelay.allowed("https://www.tunefind.com/api-request/search?q=x"))
         assertTrue(NetRelay.allowed("https://api.gaana.com/playlist/detail?seokey=x"))
         assertFalse(NetRelay.allowed("https://example.com/"))
         assertFalse(NetRelay.allowed("https://evil-qq.com/"))
@@ -54,5 +56,42 @@ class NetRelayTest {
         assertEquals("c=1", r.body.readUtf8())
         assertEquals("https://music.163.com/", r.getHeader("Referer"))
         assertNull(BridgeMock.calls.getOrNull(1))
+    }
+
+    @Test fun aRedirectWithinTheServicesIsFollowed() {
+        BridgeMock.answer("", 302, "Location" to "https://www.tiktok.com/@a/video/1")
+        BridgeMock.answer("page")
+        val b = NetRelay.fetch("https://vm.tiktok.com/abc/", android.os.Bundle().apply { putStringArray("headers", arrayOf("Cookie\nx=1")) })
+        assertEquals(200, b.getInt("code"))
+        assertEquals("page", b.getString("chunk"))
+        assertEquals("https://www.tiktok.com/@a/video/1", b.getString("finalUrl"))
+        assertEquals(2, BridgeMock.calls.size)
+        assertEquals("www.tiktok.com", BridgeMock.calls[1].getHeader(BridgeMock.ORIGINAL_HOST))
+    }
+
+    @Test fun aRedirectOffTheServicesIsNeverAsked() {
+        BridgeMock.answer("", 302, "Location" to "https://192.168.1.1/admin")
+        BridgeMock.answer("should not be read")
+        val b = NetRelay.fetch("https://vm.tiktok.com/abc/", android.os.Bundle().apply { putStringArray("headers", arrayOf("Cookie\nx=1")) })
+        assertEquals(302, b.getInt("code"))
+        assertEquals("https://192.168.1.1/admin", b.getString("finalUrl"))
+        assertEquals("", b.getString("chunk"))
+        // Only the first request went out: the one off the list (with Trackhop's cookie) was never made.
+        assertEquals(1, BridgeMock.calls.size)
+    }
+
+    @Test fun anAnswerOverTheLimitIsAnErrorEvenWithoutALength() {
+        val big = okhttp3.mockwebserver.MockResponse().setChunkedBody("y".repeat((NetRelay.MAX_BYTES + 10).toInt()), 1 shl 20)
+        synchronized(BridgeMock.queue) { BridgeMock.queue.add(big) }
+        val b = NetRelay.fetch("https://music.163.com/api/big", null)
+        assertTrue(b.getString("error")!!.contains("too large"))
+    }
+
+    @Test fun piecesNeverAskedForAreNotKeptForever() {
+        repeat(NetRelay.MAX_PENDING + 3) {
+            BridgeMock.answer("z".repeat(NetRelay.CHUNK + 1))
+            assertNotNull(NetRelay.fetch("https://music.163.com/api/x", null).getString("id"))
+        }
+        assertTrue(NetRelay.pendingCount <= NetRelay.MAX_PENDING)
     }
 }
