@@ -3,5 +3,5 @@ scripts/sync-from-trackhop.sh. Do not edit them here: change Trackhop, then sync
 
 Source: https://github.com/xlollx/Trackhop
 Last change: 18235237c8fd934ec19df4834acc77c370989b0e (2026-12-04)
-Synced from: builds-v2.3.0 + Trackhop PR #133 and #139 (Amazon persisted queries)
+Synced from: builds-v2.3.0 + Trackhop PR #133 and #139 (Amazon persisted queries, Spotify collaborative playlists)
 Change: "Songport Bridge" reads "Trackhop Bridge" in the copied messages.
