@@ -59,6 +59,7 @@ object Allowed {
         "8BEC806768B3789A40E741BBFCEC462C71950E32A7A1DA15665E95BB7A0AE754", // CI debug key
         "410826F07FFC9270445AF76FFCAAC642BBE2C76E19328C83832693423E6BBCC5", // Google Play App Signing, first key
         "4BB9931BDC4B899F15DEA1F312D7B1BB4421C3932C6209452BEB229784F056F6", // Google Play App Signing, upgraded key (Android 13+ installs since the key upgrade)
+        "B1754FEB4EDE09C658D46BCED122B786900946A9600F8E7AEA2460467B28A8C6", // Google Play App Signing, post-quantum certificate of the upgraded key
     )
 
     fun callerOk(ctx: Context, callingPackage: String?): Boolean {
