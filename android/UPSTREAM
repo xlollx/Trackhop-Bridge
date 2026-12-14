@@ -2,6 +2,6 @@ android/bridge and android/ytm are copies of Trackhop's modules of the same name
 scripts/sync-from-trackhop.sh. Do not edit them here: change Trackhop, then sync again.
 
 Source: https://github.com/xlollx/Trackhop
-Last change: 18235237c8fd934ec19df4834acc77c370989b0e (2026-12-04)
-Synced from: builds-v2.3.0 + Trackhop PR #133 and #139 (Amazon persisted queries, Spotify collaborative playlists)
+Last change: 3db491e8bf28f4f9c7e23b0e1b9cfd35e6c57a39 (2026-12-14)
+Synced from: HEAD
 Change: "Songport Bridge" reads "Trackhop Bridge" in the copied messages.
