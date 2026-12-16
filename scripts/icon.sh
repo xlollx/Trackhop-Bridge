@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # docs/icon.png, the launcher icon as a PNG for the README: Trackhop's icon (the beam and the
 # turntable, icon tt-v-b: Trackhop's docs/assets/logo-icon.svg and res/drawable/ic_launcher_*.xml)
-# with the Bridge's plug badge below the record, left of the knob.
+# with the Bridge's plug badge in the lower-left corner, level with the knob.
 #
 #   scripts/icon.sh              # writes docs/icon.png (512 px)
 #   scripts/icon.sh preview DIR  # also 48/108 px previews and the themed (monochrome) layer
@@ -89,22 +89,26 @@ TURNTABLE="
     pop graphic-context"
 
 # Must match the badge path in ic_launcher_foreground.xml and ic_launcher_monochrome.xml: a disc
-# (centre 64,78.5, r 5.94) with the plug cut out (even-odd), on the 108-unit canvas.
-BADGE="M64,72.56 A5.94,5.94 0 1 1 64,84.44 A5.94,5.94 0 1 1 64,72.56 Z M62.29,74.72 h0.99 v2.34 h1.44 v-2.34 h0.99 v2.34 h0.9 v1.98 l-1.17,1.26 h-0.9 v2.16 h-1.08 v-2.16 h-0.9 l-1.17,-1.26 v-1.98 h0.9 Z"
+# (centre 38,75, r 5.94) with the plug cut out (even-odd), on the 108-unit canvas. On the icon (not
+# the themed layer) a black ring, r 6.84, parts it from the record's rim it overlaps.
+BADGE="M38,69.06 A5.94,5.94 0 1 1 38,80.94 A5.94,5.94 0 1 1 38,69.06 Z M36.29,71.22 h0.99 v2.34 h1.44 v-2.34 h0.99 v2.34 h0.9 v1.98 l-1.17,1.26 h-0.9 v2.16 h-1.08 v-2.16 h-0.9 l-1.17,-1.26 v-1.98 h0.9 Z"
 
-# foreground OUT K SPINDLE: the turntable and the badge (unless NO_BADGE is set) on a transparent
-# 108·K px canvas.
+# foreground OUT K SPINDLE RING: the turntable and the badge (unless NO_BADGE is set) on a
+# transparent 108·K px canvas; RING=1 draws the badge's black ring (the icon, not the themed layer).
 foreground() {
-  local out=$1 k=$2 spindle=$3 size draw badge=""
+  local out=$1 k=$2 spindle=$3 ring=$4 size draw badge=""
   size=$((108*k))
   draw=${TURNTABLE/__SPINDLE__/$spindle}
-  [ -z "${NO_BADGE:-}" ] && badge="stroke none fill white fill-rule evenodd path '$BADGE'"
+  if [ -z "${NO_BADGE:-}" ]; then
+    [ "$ring" = 1 ] && badge="stroke none fill black circle 38,75 44.84,75"
+    badge="$badge stroke none fill white fill-rule evenodd path '$BADGE'"
+  fi
   convert -size "${size}x${size}" xc:none -draw "scale $k,$k $draw $badge" "$out"
 }
 
 k=10
 beam "$tmp/bg.png" $k
-foreground "$tmp/fg.png" $k "#1A0B14"
+foreground "$tmp/fg.png" $k "#1A0B14" 1
 convert "$tmp/bg.png" "$tmp/fg.png" -composite "$tmp/canvas.png"
 # The launcher's visible square: the central 72 of 108 units, opaque.
 visible() { convert "$tmp/canvas.png" -gravity center -crop 720x720+0+0 +repage -resize "${2}x${2}" -depth 8 -strip "$1"; }
@@ -117,7 +121,7 @@ if [ "${1:-}" = preview ]; then
   # A circular mask, as most launchers show it.
   convert "$dir/icon_108.png" \( -size 108x108 xc:black -fill white -draw "circle 54,54 54,0" \) -alpha off -compose copy_opacity -composite "$dir/icon_round_108.png"
   # The themed icon: the monochrome layer's alpha in the launcher's colour on its tint.
-  foreground "$tmp/mono.png" 2 none
+  foreground "$tmp/mono.png" 2 none 0
   convert -size 216x216 xc:'#D8E2FF' \( "$tmp/mono.png" -fill '#2B4678' -colorize 100 \) -composite -gravity center -crop 144x144+0+0 +repage "$dir/icon_themed.png"
   echo "previews in $dir"
 fi

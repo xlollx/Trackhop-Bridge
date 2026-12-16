@@ -71,10 +71,10 @@
             android:strokeWidth="2" />
     </group>
     <!--
-        The Bridge badge: a disc with a plug cut out (even-odd), centre (64,78.5), r 5.94, below the
-        record and left of the knob, clear of both and inside the safe circle (r = 33). The same path is
-        in the other launcher layer (foreground / monochrome) and in scripts/icon.sh.
+        The Bridge badge, in the lower-left corner, level with the knob: a disc with a plug cut out
+        (even-odd), centre (38,75), r 5.94, inside the safe circle (r = 33). The same path is in
+        ic_launcher_foreground.xml and scripts/icon.sh.
     -->
     <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
-        android:pathData="M64,72.56 A5.94,5.94 0 1 1 64,84.44 A5.94,5.94 0 1 1 64,72.56 Z M62.29,74.72 h0.99 v2.34 h1.44 v-2.34 h0.99 v2.34 h0.9 v1.98 l-1.17,1.26 h-0.9 v2.16 h-1.08 v-2.16 h-0.9 l-1.17,-1.26 v-1.98 h0.9 Z" />
+        android:pathData="M38,69.06 A5.94,5.94 0 1 1 38,80.94 A5.94,5.94 0 1 1 38,69.06 Z M36.29,71.22 h0.99 v2.34 h1.44 v-2.34 h0.99 v2.34 h0.9 v1.98 l-1.17,1.26 h-0.9 v2.16 h-1.08 v-2.16 h-0.9 l-1.17,-1.26 v-1.98 h0.9 Z" />
 </vector>
