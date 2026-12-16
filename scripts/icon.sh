@@ -1,82 +1,110 @@
 #!/usr/bin/env bash
-# docs/icon.png, the launcher icon as a PNG for the README: Trackhop's icon (the beam, the glass
-# tile, the mark; scripts/store_graphics.sh in Trackhop) with the Bridge's plug badge on the tile.
+# docs/icon.png, the launcher icon as a PNG for the README: Trackhop's icon (the beam and the
+# turntable, icon tt-v-b: Trackhop's docs/assets/logo-icon.svg and res/drawable/ic_launcher_*.xml)
+# with the Bridge's plug badge below the record, left of the knob.
 #
 #   scripts/icon.sh              # writes docs/icon.png (512 px)
 #   scripts/icon.sh preview DIR  # also 48/108 px previews and the themed (monochrome) layer
+#   NO_BADGE=1 scripts/icon.sh   # without the badge: matches Trackhop's docs/store/icon512.png
 #
-# Needs ImageMagick 6 (`convert`). Drawn from the same geometry as the vector drawables
-# (android/app/src/main/res/drawable/ic_launcher_*.xml): keep the two in step by hand.
+# Needs ImageMagick 6 (`convert`; no SVG delegate). Drawn from the same geometry as the vector
+# drawables (android/app/src/main/res/drawable/ic_launcher_*.xml): keep the two in step by hand.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 command -v convert >/dev/null || { echo "ImageMagick (convert) is required" >&2; exit 1; }
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 
-BEAM_ANGLE=12
-BEAM_STOPS="-0.45 #000000 -0.008 #400000 0.008 #421AFF 0.08 #59FFFF 0.61 #FFFFFF"
-TILE_FILL="rgba(255,255,255,0.18)"
-TILE_LINE="rgba(255,255,255,0.35)"
-TILE_RADIUS=0.24
+# The background (ic_launcher_background.xml): a linear gradient on the 108-unit canvas from
+# BEAM_FROM (offset 0) to BEAM_TO (offset 1) through BEAM_STOPS (offset and colour, in order).
+BEAM_FROM="47.76,83.34"
+BEAM_TO="60.24,24.66"
+BEAM_STOPS="0 #000000 0.42 #000000 0.74 #400000 0.765 #421AFF 0.82 #59FFFF 1 #FFFFFF"
 
-# beam OUT W H AX AY: the background, the band's edge through (AX,AY), no sweep (as the icon).
+# beam OUT K: the background, 108·K px square.
 beam() {
-  local out=$1 w=$2 h=$3 ax=$4 ay=$5 nx ny lut=() s1 c1 prev_s="" prev_c=""
-  nx=$(awk "BEGIN{print sin($BEAM_ANGLE*atan2(0,-1)/180)}")
-  ny=$(awk "BEGIN{print -cos($BEAM_ANGLE*atan2(0,-1)/180)}")
+  local out=$1 k=$2 size lut=() s1 c1 prev_s="" prev_c="" ax ay bx by
+  size=$((108*k))
+  # The look-up strip: one segment per pair of stops, 1000 px for the whole gradient.
   set -- $BEAM_STOPS
-  local first_s=$1 last_s
   while [ $# -ge 2 ]; do
     s1=$1; c1=$2; shift 2
     [ -n "$prev_s" ] && lut+=( -size 1x$(awk "BEGIN{printf \"%d\", ($s1-($prev_s))*1000}") "gradient:$prev_c-$c1" )
     prev_s=$s1; prev_c=$c1
   done
-  last_s=$prev_s
-  local a_x a_y b_x b_y
-  a_x=$(awk "BEGIN{print $ax+$nx*$first_s*$h}"); a_y=$(awk "BEGIN{print $ay+$ny*$first_s*$h}")
-  b_x=$(awk "BEGIN{print $ax+$nx*$last_s*$h}");  b_y=$(awk "BEGIN{print $ay+$ny*$last_s*$h}")
   convert "${lut[@]}" -append "$tmp/lut.png"
-  convert -size "${w}x${h}" xc:black -sparse-color barycentric "$a_x,$a_y black $b_x,$b_y white" \
+  IFS=, read -r ax ay <<<"$BEAM_FROM"; IFS=, read -r bx by <<<"$BEAM_TO"
+  convert -size "${size}x${size}" xc:black -sparse-color barycentric \
+    "$(awk "BEGIN{print $ax*$k}"),$(awk "BEGIN{print $ay*$k}") black $(awk "BEGIN{print $bx*$k}"),$(awk "BEGIN{print $by*$k}") white" \
     "$tmp/lut.png" -clut "$out"
 }
 
-# The foreground's white parts on the 108-unit canvas at scale K: the mark (scaled 0.65 about the
-# centre, as on the tile) and the badge, a disc with the plug cut out (even-odd).
-MARK_AND_BADGE="
+# The turntable (ic_launcher_foreground.xml), in the 256 units of logo-icon.svg, placed on the
+# 108-unit canvas at 0.234375 from (24,24): the glass record and its grooves, the label, the sync
+# arrow, the arm with its pivot and head, the pitch slider, the knob, the note and the spindle.
+# __SPINDLE__ is the spindle's fill: dark on the icon, none on the themed layer
+# (ic_launcher_monochrome.xml), where it is a ring.
+TURNTABLE="
     push graphic-context
-    translate 54,54 scale 0.65,0.65 translate -54,-54
-    stroke white stroke-width 5.5 stroke-linecap round fill none
-    path 'M30.6,40.5 A27,27 0 0 1 77.4,40.5'
-    path 'M77.4,67.5 A27,27 0 0 1 30.6,67.5'
+    translate 24,24 scale 0.234375,0.234375
+    fill rgba(255,255,255,0.14) stroke rgba(255,255,255,0.55) stroke-width 2.5
+    circle 112,136 112,56
+    fill none stroke rgba(255,255,255,0.28) stroke-width 1.6
+    circle 112,136 112,64
+    circle 112,136 112,70
+    circle 112,136 112,76
+    circle 112,136 112,98
+    stroke none fill rgba(255,255,255,0.20)
+    circle 112,136 112,105
+    fill none stroke white stroke-width 10 stroke-linecap round
+    path 'M112,86 A50,50 0 1 1 63.94,122.22'
     stroke none fill white
-    path 'M81.85,36.2 L71.45,42.2 L81.4,47.4 Z'
-    path 'M26.15,71.8 L36.55,65.8 L26.6,60.6 Z'
-    translate 2.1,1.5
-    path 'M54.08,61.11 A7,5.6 -20 1 1 40.92,65.89 A7,5.6 -20 1 1 54.08,61.11 Z'
-    stroke white stroke-width 3.6 stroke-linecap round fill none
-    path 'M52.6,62.5 L52.6,37.5'
+    path 'M51.85,120.83 L68.62,105.88 L74.92,127.45 Z'
+    fill rgba(255,255,255,0.18) stroke white stroke-width 4
+    circle 204,44 204,27
+    fill none stroke white stroke-width 12 stroke-linecap round stroke-linejoin round
+    path 'M204,44 L204,113.6 L153,164.7'
     stroke none fill white
-    path 'M52.6,37.2 C58.5,38.6 63.4,42.4 63.2,49.6 C61.6,45.2 58,42.9 52.6,42.6 Z'
+    circle 204,44 204,37
+    push graphic-context
+    translate 153,164.7 rotate -45 translate -153,-164.7
+    roundrectangle 141,156.7 165,172.7 4,4
     pop graphic-context
-    stroke none fill white fill-rule evenodd
-    path '__BADGE__'"
+    fill rgba(255,255,255,0.55)
+    roundrectangle 219,120 225,178 3,3
+    fill white
+    roundrectangle 212,140 232,150 3,3
+    fill rgba(255,255,255,0.18) stroke white stroke-width 3.5
+    circle 220,214 220,201
+    fill none stroke-linecap round
+    line 220,214 225.8,207.1
+    stroke none fill white
+    push graphic-context
+    translate 108,147 rotate -20 translate -108,-147
+    ellipse 108,147 13.5,11 0,360
+    pop graphic-context
+    roundrectangle 116,114 122.4,147 3.2,3.2
+    path 'M116,115 C127.2,117 136.2,126 132.2,140 C130.2,133 124.2,129 116,128 Z'
+    fill __SPINDLE__ stroke white stroke-width 2
+    circle 112,136 112,131.5
+    pop graphic-context"
 
-# Must match the badge path in ic_launcher_foreground.xml and ic_launcher_monochrome.xml.
-BADGE="M73,66.4 A6.6,6.6 0 1 1 73,79.6 A6.6,6.6 0 1 1 73,66.4 Z M71.1,68.8 h1.1 v2.6 h1.6 v-2.6 h1.1 v2.6 h1 v2.2 l-1.3,1.4 h-1 v2.4 h-1.2 v-2.4 h-1 l-1.3,-1.4 v-2.2 h1 Z"
+# Must match the badge path in ic_launcher_foreground.xml and ic_launcher_monochrome.xml: a disc
+# (centre 64,78.5, r 5.94) with the plug cut out (even-odd), on the 108-unit canvas.
+BADGE="M64,72.56 A5.94,5.94 0 1 1 64,84.44 A5.94,5.94 0 1 1 64,72.56 Z M62.29,74.72 h0.99 v2.34 h1.44 v-2.34 h0.99 v2.34 h0.9 v1.98 l-1.17,1.26 h-0.9 v2.16 h-1.08 v-2.16 h-0.9 l-1.17,-1.26 v-1.98 h0.9 Z"
 
-# foreground OUT K TILE: the white parts (and the glass tile when TILE=1) on a transparent canvas.
+# foreground OUT K SPINDLE: the turntable and the badge (unless NO_BADGE is set) on a transparent
+# 108·K px canvas.
 foreground() {
-  local out=$1 k=$2 with_tile=$3 size draw tile=""
+  local out=$1 k=$2 spindle=$3 size draw badge=""
   size=$((108*k))
-  draw=${MARK_AND_BADGE/__BADGE__/$BADGE}
-  if [ "$with_tile" = 1 ]; then
-    tile="fill $TILE_FILL stroke $TILE_LINE stroke-width 0.4 roundrectangle 27.2,27.2 80.8,80.8 13,13"
-  fi
-  convert -size "${size}x${size}" xc:none -draw "scale $k,$k $tile $draw" "$out"
+  draw=${TURNTABLE/__SPINDLE__/$spindle}
+  [ -z "${NO_BADGE:-}" ] && badge="stroke none fill white fill-rule evenodd path '$BADGE'"
+  convert -size "${size}x${size}" xc:none -draw "scale $k,$k $draw $badge" "$out"
 }
 
 k=10
-beam "$tmp/bg.png" $((108*k)) $((108*k)) $((72*k)) $((36*k))
-foreground "$tmp/fg.png" $k 1
+beam "$tmp/bg.png" $k
+foreground "$tmp/fg.png" $k "#1A0B14"
 convert "$tmp/bg.png" "$tmp/fg.png" -composite "$tmp/canvas.png"
 # The launcher's visible square: the central 72 of 108 units, opaque.
 visible() { convert "$tmp/canvas.png" -gravity center -crop 720x720+0+0 +repage -resize "${2}x${2}" -depth 8 -strip "$1"; }
@@ -88,7 +116,8 @@ if [ "${1:-}" = preview ]; then
   for s in 48 108 512; do visible "$dir/icon_$s.png" "$s"; done
   # A circular mask, as most launchers show it.
   convert "$dir/icon_108.png" \( -size 108x108 xc:black -fill white -draw "circle 54,54 54,0" \) -alpha off -compose copy_opacity -composite "$dir/icon_round_108.png"
-  foreground "$tmp/mono.png" 2 0
+  # The themed icon: the monochrome layer's alpha in the launcher's colour on its tint.
+  foreground "$tmp/mono.png" 2 none
   convert -size 216x216 xc:'#D8E2FF' \( "$tmp/mono.png" -fill '#2B4678' -colorize 100 \) -composite -gravity center -crop 144x144+0+0 +repage "$dir/icon_themed.png"
   echo "previews in $dir"
 fi
