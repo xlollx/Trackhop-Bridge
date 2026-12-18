@@ -16,8 +16,8 @@ android {
         applicationId "com.xlollx.songport.ytmbridge"
         minSdk 26
         targetSdk 36
-        versionCode 70
-        versionName "1.15.4"
+        versionCode 71
+        versionName "1.15.5"
         // The oldest Trackhop this build works with, from gradle.properties.
         buildConfigField "int", "MIN_TRACKHOP", project.property('minTrackhopVersionCode')
     }
