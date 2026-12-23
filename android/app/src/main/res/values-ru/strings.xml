@@ -53,4 +53,8 @@
     <string name="support_choose_body">Совершенно необязательно: ничего не открывается, приложения остаются полными для всех. Спасибо!</string>
     <string name="support_kofi_desc">Разово · карта или PayPal · без аккаунта</string>
     <string name="support_sponsors_desc">Ежемесячно или разово · нужен аккаунт GitHub</string>
+    <string name="gaana_intro">Альфа. Войдите на странице Gaana, чтобы использовать плейлисты и избранные треки. Пароль вводится только там: это приложение никогда его не видит и не хранит. Хранится только сессия, зашифрованная на этом телефоне.</string>
+    <string name="gaana_connect">Войти в Gaana</string>
+    <string name="audiomack_intro">Альфа. Войдите на странице Audiomack, чтобы использовать плейлисты и избранные треки. Пароль вводится только там: это приложение никогда его не видит и не хранит. Хранится только сессия, зашифрованная на этом телефоне.</string>
+    <string name="audiomack_connect">Войти в Audiomack</string>
 </resources>

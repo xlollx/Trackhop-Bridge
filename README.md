@@ -66,6 +66,8 @@ its other services, and keep a playlist sync running, without developer accounts
 | LiveOne (alpha, from 1.6.0) | the presets of a free account (as liked songs), search, add | none: LiveOne has no public API |
 | Anghami (alpha, from 1.6.0) | playlists and liked songs, search, create, add, remove, rename, delete | none: Anghami has no public API |
 | Qobuz (alpha, from 1.8.0) | playlists and favourite tracks, search (ISRC), create, add, remove, rename, visibility, delete | none: Qobuz's API is for approved partners only |
+| Gaana (alpha, from 1.15.3) | playlists and favourite tracks, search, create, add, remove, rename, delete | none: Gaana has no public API |
+| Audiomack (alpha, from 1.15.3) | playlists and favourite tracks, search, create, add, remove, delete | none |
 | Public links (from 1.6.0) | NetEase Cloud Music, QQ Music and Anghami public playlists as sync sources, and the song of a TikTok video, read by the Bridge for Trackhop; from 1.7.0 also the song in a TikTok "original sound", recognised from its audio (a signature as SongRec makes it, sent to Shazam) | none |
 
 Deezer and SoundCloud need Trackhop 1.3.0 or newer. Both are alpha: not yet tested on real accounts,

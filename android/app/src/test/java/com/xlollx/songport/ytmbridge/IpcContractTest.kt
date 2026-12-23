@@ -72,6 +72,19 @@ class IpcContractTest {
         for (a in listOf("AUDIOMACK_LOGIN", "TUNEFIND_LOGIN")) assertTrue(a, manifest.contains("<action android:name=\"com.xlollx.songport.ytmbridge.$a\" />"))
     }
 
+    /**
+     * Every service Trackhop signs in to here has its card on the Bridge's own screen, so what is kept on
+     * the phone can be seen and signed out of there. Not Tunefind: Trackhop's builds that use the Bridge
+     * only read its public pages, without an account.
+     */
+    @Test fun everySignInHasItsCard() {
+        val screen = File("src/main/java/com/xlollx/songport/ytmbridge/MainActivity.kt").readText()
+        for (action in webActions - "com.xlollx.songport.ytmbridge.TUNEFIND_LOGIN") {
+            val service = action.substringAfterLast('.').removeSuffix("_LOGIN")
+            assertTrue(service, screen.contains("WebLoginActivity.intent(ctx, WebLoginActivity.$service)"))
+        }
+    }
+
     /** The intents the shared sign-in screen builds use exactly the actions the manifest exports. */
     @Test fun signInIntentsUseTheExportedActions() {
         val ctx = RuntimeEnvironment.getApplication()
