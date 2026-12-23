@@ -195,6 +195,21 @@ private fun Screen() {
             loginIntent = WebLoginActivity.intent(ctx, WebLoginActivity.QOBUZ), version = version, onChanged = { version++ },
         )
 
+        WebServiceCard(
+            title = stringResource(R.string.gaana_title), intro = stringResource(R.string.gaana_intro),
+            connectLabel = stringResource(R.string.gaana_connect), session = GaanaBridge.session,
+            loginIntent = WebLoginActivity.intent(ctx, WebLoginActivity.GAANA), version = version, onChanged = { version++ },
+            // As Trackhop's own sign-out: the lists kept of this account go too. Off the main thread: a list being read holds them.
+            onSignOut = { thread { BridgeCore.call(ctx.applicationContext, "gaana.disconnect", null, null) } },
+        )
+        WebServiceCard(
+            title = stringResource(R.string.audiomack_title), intro = stringResource(R.string.audiomack_intro),
+            connectLabel = stringResource(R.string.audiomack_connect), session = AudiomackBridge.session,
+            loginIntent = WebLoginActivity.intent(ctx, WebLoginActivity.AUDIOMACK), version = version, onChanged = { version++ },
+            // As Trackhop's own sign-out: the lists kept of this account go too. Off the main thread: a list being read holds them.
+            onSignOut = { thread { BridgeCore.call(ctx.applicationContext, "audiomack.disconnect", null, null) } },
+        )
+
         AmazonCard(version, onChanged = { version++ })
 
         UpdatesCard(onChecked = { updateChecked++ }, onEnabled = askNotifications)

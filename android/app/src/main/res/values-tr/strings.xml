@@ -53,4 +53,8 @@
     <string name="support_choose_body">Tamamen isteğe bağlı: hiçbir şey açılmaz, uygulamalar herkes için eksiksiz kalır. Teşekkürler!</string>
     <string name="support_kofi_desc">Tek seferlik · kart veya PayPal · hesap gerekmez</string>
     <string name="support_sponsors_desc">Aylık veya tek seferlik · GitHub hesabıyla</string>
+    <string name="gaana_intro">Alfa. Çalma listelerini ve favori parçalarını kullanmak için Gaana\'nın kendi sayfasında giriş yap. Parolanı yalnızca o sayfada yazarsın: bu uygulama onu asla görmez ve saklamaz. Saklanan tek şey, bu telefonda şifrelenmiş oturumdur.</string>
+    <string name="gaana_connect">Gaana\'ya giriş yap</string>
+    <string name="audiomack_intro">Alfa. Çalma listelerini ve favori parçalarını kullanmak için Audiomack\'in kendi sayfasında giriş yap. Parolanı yalnızca o sayfada yazarsın: bu uygulama onu asla görmez ve saklamaz. Saklanan tek şey, bu telefonda şifrelenmiş oturumdur.</string>
+    <string name="audiomack_connect">Audiomack\'e giriş yap</string>
 </resources>

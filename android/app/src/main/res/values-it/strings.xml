@@ -53,4 +53,8 @@
     <string name="support_choose_body">Del tutto facoltativo: non si sblocca nulla, le app restano complete per tutti. Grazie!</string>
     <string name="support_kofi_desc">Una tantum · carta o PayPal · senza account</string>
     <string name="support_sponsors_desc">Mensile o una tantum · con un account GitHub</string>
+    <string name="gaana_intro">Alpha. Accedi dalla pagina di Gaana per usare playlist e brani preferiti. La password la scrivi solo su quella pagina: questa app non la vede né la conserva mai. Resta solo la sessione, cifrata su questo telefono.</string>
+    <string name="gaana_connect">Accedi a Gaana</string>
+    <string name="audiomack_intro">Alpha. Accedi dalla pagina di Audiomack per usare playlist e brani preferiti. La password la scrivi solo su quella pagina: questa app non la vede né la conserva mai. Resta solo la sessione, cifrata su questo telefono.</string>
+    <string name="audiomack_connect">Accedi ad Audiomack</string>
 </resources>

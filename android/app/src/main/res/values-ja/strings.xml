@@ -53,4 +53,8 @@
     <string name="support_choose_body">まったくの任意です。何かが解放されるわけではなく、アプリは誰でもすべての機能を使えます。ありがとうございます!</string>
     <string name="support_kofi_desc">1 回のみ · カードまたは PayPal · アカウント不要</string>
     <string name="support_sponsors_desc">毎月または 1 回のみ · GitHub アカウントが必要</string>
+    <string name="gaana_intro">アルファ版。Gaana のページでログインして、プレイリストとお気に入りの曲を使えます。パスワードはそのページでのみ入力し、このアプリが見たり保存したりすることはありません。保存されるのはセッションだけで、この端末で暗号化されます。</string>
+    <string name="gaana_connect">Gaana にログイン</string>
+    <string name="audiomack_intro">アルファ版。Audiomack のページでログインして、プレイリストとお気に入りの曲を使えます。パスワードはそのページでのみ入力し、このアプリが見たり保存したりすることはありません。保存されるのはセッションだけで、この端末で暗号化されます。</string>
+    <string name="audiomack_connect">Audiomack にログイン</string>
 </resources>

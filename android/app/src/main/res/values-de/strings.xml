@@ -53,4 +53,8 @@
     <string name="support_choose_body">Völlig freiwillig: Nichts wird freigeschaltet, die Apps bleiben für alle vollständig. Danke!</string>
     <string name="support_kofi_desc">Einmalig · Karte oder PayPal · ohne Konto</string>
     <string name="support_sponsors_desc">Monatlich oder einmalig · mit einem GitHub-Konto</string>
+    <string name="gaana_intro">Alpha. Melde dich auf der Seite von Gaana an, um deine Playlists und Lieblingstitel zu nutzen. Dein Passwort gibst du nur dort ein: diese App sieht und speichert es nie. Gespeichert wird nur die Sitzung, verschlüsselt auf diesem Handy.</string>
+    <string name="gaana_connect">Bei Gaana anmelden</string>
+    <string name="audiomack_intro">Alpha. Melde dich auf der Seite von Audiomack an, um deine Playlists und Lieblingstitel zu nutzen. Dein Passwort gibst du nur dort ein: diese App sieht und speichert es nie. Gespeichert wird nur die Sitzung, verschlüsselt auf diesem Handy.</string>
+    <string name="audiomack_connect">Bei Audiomack anmelden</string>
 </resources>
