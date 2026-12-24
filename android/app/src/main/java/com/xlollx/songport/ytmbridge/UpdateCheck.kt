@@ -164,7 +164,7 @@ object UpdateCheck {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val n = NotificationCompat.Builder(ctx, CHANNEL)
-            .setSmallIcon(R.drawable.ic_brand_mark)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(res.getString(R.string.update_notification_title, release.name))
             .setContentText(res.getString(R.string.update_notification_text))
             .setContentIntent(open)

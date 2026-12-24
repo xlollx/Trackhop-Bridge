@@ -192,7 +192,7 @@ fun BridgeTheme(content: @Composable () -> Unit) {
     )
 }
 
-/** The mark in white on the glass tile: white at 18 % with a faint lighter edge, corners at 0.24 of the side. */
+/** The Trackhop mark (the turntable, ic_brand_mark, as in Trackhop) in white on the glass tile: white at 18 % with a faint lighter edge, corners at 0.24 of the side. */
 @Composable
 fun BrandTile(size: Dp = 40.dp) {
     val shape = RoundedCornerShape(size * 0.24f)
