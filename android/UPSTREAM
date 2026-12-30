@@ -1,7 +1,8 @@
 android/bridge and android/ytm are copies of Trackhop's modules of the same name, made by
-scripts/sync-from-trackhop.sh. Do not edit them here: change Trackhop, then sync again.
+scripts/sync-from-trackhop.sh. Do not edit them here: change Trackhop, then sync again. android/core,
+where there is one, holds only the test files of Trackhop's core module that their tests read.
 
 Source: https://github.com/xlollx/Trackhop
-Last change: fef3c032fd2fef414f06f41ad89f26962b6e648e (2026-12-25)
-Synced from: v2.5.0
+Last change: 4e72605a216a5234f5a925366981cfdaafba3fd7 (2026-12-30)
+Synced from: int-260
 Change: "Songport Bridge" reads "Trackhop Bridge" in the copied messages.
