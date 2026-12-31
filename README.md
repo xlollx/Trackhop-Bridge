@@ -112,7 +112,8 @@ main screen.
 The connectors are developed in Trackhop, where they are the `:bridge` and `:ytm` modules of its
 GitHub and F-Droid build. This app carries **the same code**: `android/bridge` and `android/ytm` are
 copies made by `scripts/sync-from-trackhop.sh` (the only change: messages name "Trackhop Bridge"), and
-`android/UPSTREAM` records the Trackhop commit they come from. Do not edit them here: fix them in
+`android/UPSTREAM` records the Trackhop commit they come from. `android/core`, where there is one, holds
+only the test files of Trackhop's core module that their tests read. Do not edit them here: fix them in
 Trackhop, then run
 
 ```bash
