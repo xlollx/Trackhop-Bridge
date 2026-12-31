@@ -3,6 +3,6 @@ scripts/sync-from-trackhop.sh. Do not edit them here: change Trackhop, then sync
 where there is one, holds only the test files of Trackhop's core module that their tests read.
 
 Source: https://github.com/xlollx/Trackhop
-Last change: 4e72605a216a5234f5a925366981cfdaafba3fd7 (2026-12-30)
-Synced from: int-260
+Last change: e26b5b6ed00413377d165208d69129e94621c60d (2026-12-31)
+Synced from: v2.6.1
 Change: "Songport Bridge" reads "Trackhop Bridge" in the copied messages.
